@@ -10,7 +10,7 @@ import hashlib
 # Configurazioni
 KAFKA_BROKER = "localhost:9092"  # Sostituisci con il tuo broker Kafka
 TOPIC_NAME = "torrent-topic"
-ES_HOST = "http://host.docker.internal:9200"  # Sostituisci con il tuo endpoint Elasticsearch
+ES_HOST = "http://localhost:9200"  # Sostituisci con il tuo endpoint Elasticsearch
 INDEX_NAME = "torrent_data"
 TELEGRAM_TOKEN = "REDACTED_TELEGRAM_BOT_TOKEN"
 TELEGRAM_CHAT_ID = "REDACTED_TELEGRAM_CHAT_ID"
