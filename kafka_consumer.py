@@ -5,7 +5,6 @@ import requests
 import json
 import re
 from telegram.ext import CommandHandler, Updater
-import hashlib
 
 # Configurazioni
 KAFKA_BROKER = "localhost:9092"  # Sostituisci con il tuo broker Kafka
@@ -21,25 +20,37 @@ es = Elasticsearch([ES_HOST])
 # Inizializza Telegram Bot
 bot = Bot(token=TELEGRAM_TOKEN)
 
+def quality_score(title):
+    """
+    Calcola un punteggio di qualità per un torrent in base al titolo.
+    Più il punteggio è alto, maggiore è la qualità attesa.
+    """
+    score = 0
+    # Incrementa il punteggio se il titolo contiene indicatori di alta qualità
+    if "4K" in title or "2160p" in title:
+        score += 3
+    if "BDRemux" in title:
+        score += 2
+    if "HDR" in title:
+        score += 2
+    if "x265" in title:
+        score += 1
+    return score
 
-def send_telegram_message(bot_token, chat_id, text):
-    #url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
-    #parsedText = f"Nuovo torrent trovato: {text['title']}\n\n{text['magnet_link']}"
-    #data = {"chat_id": chat_id, "text": parsedText}
-    #response = requests.post(url, data=data)
-    #return response.json()
-    # Esempio di ricerca locandina tramite The Movie Database (TMDB) API (richiede una API key valida)
+def send_telegram_message(bot_token, chat_id, text): 
     api_key = "REDACTED_TMDB_API_KEY"
     complete_title = text["title"]
+
     # Estrai l'anno dal titolo completo
     match = re.search(r"\b\d{4}\b", complete_title)
     if match:
         year = match.group(0)
     else:
         year = "Anno non trovato"
-    magnet_link = text["magnet_link"]
-    # Hashing del magnet link
-    magnet_hash = hashlib.md5(magnet_link.encode()).hexdigest()[:10]
+
+    quality_score=quality_score(complete_title)
+
+    # Estrai il titolo del film dal titolo completo
     match = re.search(r"\b\d{4}\b", complete_title) 
     if match:
         movie_title = complete_title[:match.start()].strip()
@@ -60,14 +71,22 @@ def send_telegram_message(bot_token, chat_id, text):
             overview="Nessuna informazione disponibile"
             vote_average="Nessuna informazione disponibile"
 
-        callback_data = f"{complete_title}"
+        #Traduzione della sinossi in italiano
+        if overview != "Nessuna informazione disponibile":
+            tmdb_id = tmdb_response["results"][0].get("id", "")
+            tmdb_url = f"https://api.themoviedb.org/3/movie/{tmdb_id}?api_key={api_key}&language=it-IT"
+            tmdb_response = requests.get(tmdb_url).json()
+            overview = tmdb_response.get("overview", "")
+            movie_title = tmdb_response.get("title", "")
+
+        callback_data = f"search_{complete_title}"
 
         if len(callback_data) > 64:
             callback_data = callback_data[:64]
 
         keyboard = [[{"text": "Scarica Torrent", "callback_data": callback_data}]]
         reply_markup = {"inline_keyboard": keyboard}
-        parsedText = f"🎥*Titolo:* {movie_title}\n🎬*Sinossi:* {overview}\n🍿*Voto:* {vote_average}"
+        parsedText = f"🎥*Titolo:* {movie_title}\n*Qualità:*🎬*Sinossi:* {overview}\n🍿*Voto:* {vote_average}"
 
         # Invia la locandina come foto
         send_photo_url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"   
@@ -102,9 +121,7 @@ def main():
     for message in consumer:
         torrent = message.value  # Il messaggio Kafka come dizionario
         print(f"Messaggio ricevuto: {torrent['title']}")
-
-        # Verifica se il torrent è nuovo
-        
+    
         print(f"Nuovo torrent trovato: {torrent['title']}")
         result = send_telegram_message(TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, torrent)
         es.index(index=INDEX_NAME, body=torrent)  # Indicizza il nuovo torrent in Elasticsearch
