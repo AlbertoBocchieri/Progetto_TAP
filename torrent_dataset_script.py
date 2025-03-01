@@ -5,7 +5,7 @@ import requests
 import re
 import json
 
-TMDB_API_KEY = "REDACTED_TMDB_API_KEY"
+TMDB_API_KEY = ""
 KAFKA_BROKER = "localhost:9092"
 TOPIC_NAME = "torrent-topic"
 INDEX_NAME = "torrent_data"
