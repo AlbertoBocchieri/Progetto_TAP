@@ -38,8 +38,8 @@ TOPIC_NAME = "torrent-topic"
 ES_HOST = "http://localhost:9200"
 INDEX_NAME = "torrent_data"
 USER_FEEDBACK_INDEX = "user_feedback"
-TELEGRAM_TOKEN = "REDACTED_TELEGRAM_BOT_TOKEN"
-TMDB_API_KEY = "REDACTED_TMDB_API_KEY"
+TELEGRAM_TOKEN = ""
+TMDB_API_KEY = ""
 
 es = Elasticsearch("http://localhost:9200")
 

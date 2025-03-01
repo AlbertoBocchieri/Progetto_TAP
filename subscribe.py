@@ -13,7 +13,7 @@ KAFKA_BROKER = "localhost:9092"
 TOPIC_NAME = "torrent-topic"
 ES_HOST = "http://localhost:9200"
 INDEX_NAME = "torrent_data"
-TELEGRAM_TOKEN = "REDACTED_TELEGRAM_BOT_TOKEN"
+TELEGRAM_TOKEN = ""
 
 # Inizializza il producer Kafka
 producer = KafkaProducer(

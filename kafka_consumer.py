@@ -11,8 +11,8 @@ KAFKA_BROKER = "localhost:9092"  # Sostituisci con il tuo broker Kafka
 TOPIC_NAME = "torrent-topic"
 ES_HOST = "http://localhost:9200"  # Sostituisci con il tuo endpoint Elasticsearch
 INDEX_NAME = "torrent_data"
-TELEGRAM_TOKEN = "REDACTED_TELEGRAM_BOT_TOKEN"
-TELEGRAM_CHAT_ID = "REDACTED_TELEGRAM_CHAT_ID"
+TELEGRAM_TOKEN = ""
+TELEGRAM_CHAT_ID = ""
 
 # Inizializza Elasticsearch
 es = Elasticsearch([ES_HOST])
@@ -52,7 +52,7 @@ def extract_quality_tags(torrent_title):
 
 # Funzione per inviare un messaggio Telegram con locandina, titolo, sinossi e voto del film
 def send_telegram_message(bot_token, chat_id, text): 
-    api_key = "REDACTED_TMDB_API_KEY"
+    api_key = ""
     complete_title = text["title"]
 
     match = re.search(r"\b\d{4}\b", complete_title)
