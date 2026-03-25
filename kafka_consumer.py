@@ -1,24 +1,23 @@
 from kafka import KafkaConsumer
 from elasticsearch import Elasticsearch
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 import requests
 import json
 import re
-from telegram.ext import CommandHandler, Updater
 
-# Configurazioni
-KAFKA_BROKER = "localhost:9092"  # Sostituisci con il tuo broker Kafka
-TOPIC_NAME = "torrent-topic"
-ES_HOST = "http://localhost:9200"  # Sostituisci con il tuo endpoint Elasticsearch
-INDEX_NAME = "torrent_data"
-TELEGRAM_TOKEN = ""
-TELEGRAM_CHAT_ID = ""
+from config import (
+    ES_HOST,
+    INDEX_NAME,
+    KAFKA_BROKER,
+    TELEGRAM_BOT_TOKEN,
+    TELEGRAM_CHAT_ID,
+    TMDB_API_KEY,
+    TOPIC_NAME,
+    require_env,
+)
+
 
 # Inizializza Elasticsearch
 es = Elasticsearch([ES_HOST])
-
-# Inizializza Telegram Bot
-bot = Bot(token=TELEGRAM_TOKEN)
 
 # Funzione per cercare un film nel database Elasticsearch che ritorna True se il film è già presente
 def search_in_es(title):
@@ -52,8 +51,11 @@ def extract_quality_tags(torrent_title):
 
 # Funzione per inviare un messaggio Telegram con locandina, titolo, sinossi e voto del film
 def send_telegram_message(bot_token, chat_id, text): 
-    api_key = ""
     complete_title = text["title"]
+    poster_url = "https://image.tmdb.org/t/p/w500/gBhLQmpCPoKFMCGsulMbIFzrBID.jpg"
+    overview = "Nessuna informazione disponibile"
+    vote_average = "Nessuna informazione disponibile"
+    tmdb_id = ""
 
     match = re.search(r"\b\d{4}\b", complete_title)
     year = match.group(0) if match else "Anno non trovato"
@@ -67,25 +69,25 @@ def send_telegram_message(bot_token, chat_id, text):
     #Elenco dei tag che identificano la qualità del torrent
     quality_tags = extract_quality_tags(complete_title)
 
-    tmdb_url = f"https://api.themoviedb.org/3/search/movie?api_key={api_key}&query={movie_title}&year={year}"
     try:
-        tmdb_response = requests.get(tmdb_url).json()
-        if tmdb_response.get("results"):
-            poster_path = tmdb_response["results"][0].get("poster_path", "")
-            poster_url = f"https://image.tmdb.org/t/p/w500{poster_path}"
-            overview = tmdb_response["results"][0].get("overview", "")
-            vote_average = tmdb_response["results"][0].get("vote_average", "")
-        else:
-            poster_url = "https://image.tmdb.org/t/p/w500/gBhLQmpCPoKFMCGsulMbIFzrBID.jpg"
-            overview = "Nessuna informazione disponibile"
-            vote_average = "Nessuna informazione disponibile"
-
-        if overview != "Nessuna informazione disponibile":
-            tmdb_id = tmdb_response["results"][0].get("id", "")
-            tmdb_url = f"https://api.themoviedb.org/3/movie/{tmdb_id}?api_key={api_key}&language=it-IT"
+        if TMDB_API_KEY:
+            tmdb_url = f"https://api.themoviedb.org/3/search/movie?api_key={TMDB_API_KEY}&query={movie_title}&year={year}"
             tmdb_response = requests.get(tmdb_url).json()
-            overview = tmdb_response.get("overview", "")
-            movie_title = tmdb_response.get("title", "")
+            if tmdb_response.get("results"):
+                poster_path = tmdb_response["results"][0].get("poster_path", "")
+                if poster_path:
+                    poster_url = f"https://image.tmdb.org/t/p/w500{poster_path}"
+                overview = tmdb_response["results"][0].get("overview", overview)
+                vote_average = tmdb_response["results"][0].get("vote_average", vote_average)
+                tmdb_id = tmdb_response["results"][0].get("id", "")
+
+            if tmdb_id:
+                tmdb_url = f"https://api.themoviedb.org/3/movie/{tmdb_id}?api_key={TMDB_API_KEY}&language=it-IT"
+                tmdb_response = requests.get(tmdb_url).json()
+                overview = tmdb_response.get("overview", overview)
+                movie_title = tmdb_response.get("title", movie_title)
+        else:
+            print("TMDB_API_KEY non configurata, invio il messaggio senza metadati TMDB.")
 
         complete_title=sanitize_callback_data(complete_title)
 
@@ -127,6 +129,8 @@ def send_telegram_message(bot_token, chat_id, text):
         print("Errore durante la ricerca/invio locandina:", e)
 
 def main():
+    bot_token = require_env(TELEGRAM_BOT_TOKEN, "TELEGRAM_BOT_TOKEN", "kafka_consumer.py")
+    chat_id = require_env(TELEGRAM_CHAT_ID, "TELEGRAM_CHAT_ID", "kafka_consumer.py")
     # Configura il consumer Kafka
     consumer = KafkaConsumer(
         TOPIC_NAME,
@@ -139,7 +143,7 @@ def main():
     for message in consumer:
         torrent = message.value  # Il messaggio Kafka come dizionario
         
-        result = send_telegram_message(TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, torrent)
+        result = send_telegram_message(bot_token, chat_id, torrent)
 
         print(f"Torrent indicizzato: {torrent['title']}")
         es.index(index=INDEX_NAME, body=torrent)  # Indicizza il nuovo torrent in Elasticsearch

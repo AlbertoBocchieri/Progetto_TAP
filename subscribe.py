@@ -5,15 +5,9 @@ from elasticsearch import Elasticsearch
 from kafka import KafkaProducer
 import json
 import time
-from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
 
-# Configura Kafka e Elasticsearch
-KAFKA_BROKER = "localhost:9092"
-TOPIC_NAME = "torrent-topic"
-ES_HOST = "http://localhost:9200"
-INDEX_NAME = "torrent_data"
-TELEGRAM_TOKEN = ""
+from config import ES_HOST, INDEX_NAME, KAFKA_BROKER, TOPIC_NAME
+
 
 # Inizializza il producer Kafka
 producer = KafkaProducer(

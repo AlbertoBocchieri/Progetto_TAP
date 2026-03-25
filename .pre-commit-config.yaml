@@ -1,0 +1,8 @@
+repos:
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args:
+          - --exclude-files
+          - ^(Documentazione\.pdf|Schema_tap-1\.png|kickass_dataset\.csv|kickass_dataset2\.csv|torrents\.csv|models/.*|models2/.*)$

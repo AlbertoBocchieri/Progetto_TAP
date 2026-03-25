@@ -6,3 +6,4 @@ python-telegram-bot
 qbittorrent-api
 pyspark==3.5.0
 numpy
+python-dotenv

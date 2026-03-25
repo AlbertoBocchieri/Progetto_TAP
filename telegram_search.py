@@ -1,7 +1,5 @@
 import requests
 from bs4 import BeautifulSoup
-from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
 import re
 from qbittorrentapi import Client
 from kafka import KafkaProducer
@@ -10,43 +8,57 @@ import json
 import asyncio
 from telegram.error import BadRequest
 from telegram.constants import ParseMode
-from telegram import BotCommand, Bot, ReplyKeyboardMarkup, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
     Application,
-    CommandHandler,
     CallbackQueryHandler,
+    CommandHandler,
     ContextTypes
 )
 from pyspark.sql import SparkSession
-from pyspark.ml.recommendation import ALS, ALSModel
-from pyspark.sql.functions import col
-from pyspark.sql.functions import udf
-from pyspark.sql.types import BooleanType
-from pyspark.ml.evaluation import RegressionEvaluator
+from pyspark.ml.recommendation import ALSModel
 from datetime import datetime
-from packaging.version import Version
-from pyspark.sql.types import LongType
 import random
 
-qbt_client = Client(host='localhost', port=8080, username='admin', password='REDACTED_QBITTORRENT_PASSWORD')
+from config import (
+    ES_HOST,
+    INDEX_NAME,
+    KAFKA_BROKER,
+    QBITTORRENT_HOST,
+    QBITTORRENT_PASSWORD,
+    QBITTORRENT_PORT,
+    QBITTORRENT_USERNAME,
+    TELEGRAM_BOT_TOKEN,
+    TMDB_API_KEY,
+    TOPIC_NAME,
+    USER_FEEDBACK_INDEX,
+    require_env,
+)
+
+qbt_client = None
 progress_message_id = None
 monitor_task = None
 
-# Configurazioni
-KAFKA_BROKER = "localhost:9092"
-TOPIC_NAME = "torrent-topic"
-ES_HOST = "http://localhost:9200"
-INDEX_NAME = "torrent_data"
-USER_FEEDBACK_INDEX = "user_feedback"
-TELEGRAM_TOKEN = ""
-TMDB_API_KEY = ""
-
-es = Elasticsearch("http://localhost:9200")
+es = Elasticsearch(ES_HOST)
 
 producer = KafkaProducer(
     bootstrap_servers=KAFKA_BROKER,
     value_serializer=lambda v: json.dumps(v).encode('utf-8')
 )
+
+
+def get_qbt_client():
+    global qbt_client
+    if qbt_client is None:
+        username = require_env(QBITTORRENT_USERNAME, "QBITTORRENT_USERNAME", "telegram_search.py")
+        password = require_env(QBITTORRENT_PASSWORD, "QBITTORRENT_PASSWORD", "telegram_search.py")
+        qbt_client = Client(
+            host=QBITTORRENT_HOST,
+            port=QBITTORRENT_PORT,
+            username=username,
+            password=password,
+        )
+    return qbt_client
 
 #Handlers per i comandi Telegram
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -141,15 +153,15 @@ async def search_and_download_torrent(update: Update, context: ContextTypes.DEFA
     
     if response["hits"]["hits"]:
         magnet_link = response["hits"]["hits"][0]["_source"]["magnet_link"]
-        qbt_client.torrents_add(urls=magnet_link)
+        get_qbt_client().torrents_add(urls=magnet_link)
         await context.bot.send_message(chat_id=query.message.chat.id, text=f"Download di {torrent_name} avviato!")
     else:
         await context.bot.send_message(chat_id=query.message.chat.id, text=f"Nessun risultato per {torrent_name}")
 
 #Funzione che recupera lo stato dei download da qBittorrent
-async def get_download_progress(qbt_client):
+async def get_download_progress():
     try:
-        torrents = await asyncio.to_thread(qbt_client.torrents_info)
+        torrents = await asyncio.to_thread(get_qbt_client().torrents_info)
         progress_report = ""
         keyboard = []
         
@@ -180,7 +192,7 @@ async def monitor_downloads(update: Update, context: ContextTypes.DEFAULT_TYPE):
     global progress_message_id
     try:
         while True:
-            progress_report, markup = await get_download_progress(qbt_client)
+            progress_report, markup = await get_download_progress()
             if progress_message_id is None:
                 message = await update.message.reply_text(progress_report, reply_markup=markup, parse_mode=ParseMode.MARKDOWN)
                 progress_message_id = message.message_id
@@ -222,6 +234,7 @@ async def stop_torrent(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     
     torrent_hash = query.data.split('_')[1]
+    qbt_client = get_qbt_client()
     torrent_info = await asyncio.to_thread(qbt_client.torrents_info, torrent_hashes=torrent_hash)
     
     if torrent_info and torrent_info[0].dlspeed == 0:
@@ -273,6 +286,10 @@ async def thumbs_down(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 #Funzione per raccomandare un film all'utente
 async def consigliami(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not TMDB_API_KEY:
+        await update.message.reply_text("Configura TMDB_API_KEY per usare /consigliami.")
+        return
+
     spark = SparkSession.builder \
         .appName("MovieRecommendation") \
         .getOrCreate()
@@ -312,7 +329,8 @@ def search_reccomended(movie_title):
 
 def main():
     # Crea l'applicazione
-    application = Application.builder().token(TELEGRAM_TOKEN).build()
+    token = require_env(TELEGRAM_BOT_TOKEN, "TELEGRAM_BOT_TOKEN", "telegram_search.py")
+    application = Application.builder().token(token).build()
     
     # Gestori di comandi
     application.add_handler(CommandHandler("start", start))

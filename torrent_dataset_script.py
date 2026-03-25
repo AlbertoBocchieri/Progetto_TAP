@@ -5,12 +5,9 @@ import requests
 import re
 import json
 
-TMDB_API_KEY = ""
-KAFKA_BROKER = "localhost:9092"
-TOPIC_NAME = "torrent-topic"
-INDEX_NAME = "torrent_data"
+from config import ES_HOST, INDEX_NAME, KAFKA_BROKER, TMDB_API_KEY, require_env
 
-es = Elasticsearch("http://localhost:9200")
+es = Elasticsearch(ES_HOST)
 
 producer = KafkaProducer(
     bootstrap_servers=KAFKA_BROKER,
@@ -24,6 +21,7 @@ def is_high_quality(title):
 
 #Funzione per fare scraping su KickassTorrents e salvare i torrent su un file csv
 def scrape_site():
+    tmdb_api_key = require_env(TMDB_API_KEY, "TMDB_API_KEY", "torrent_dataset_script.py")
     page=1
     #url che parte da pagina 1
     while page <= 10:
@@ -68,7 +66,7 @@ def scrape_site():
             with open('torrents.csv', 'a') as f:
                 f.write(f"{torrent_data['title']},{torrent_data['magnet_link']}\n")
             
-            tmdb_url = f"https://api.themoviedb.org/3/search/movie?api_key={TMDB_API_KEY}&query={movie_title}"
+            tmdb_url = f"https://api.themoviedb.org/3/search/movie?api_key={tmdb_api_key}&query={movie_title}"
             try:
                 tmdb_response = requests.get(tmdb_url).json()
                 if tmdb_response.get("results"):

@@ -47,6 +47,15 @@ Il bot interagisce con qBittorrent utilizzando la libreria `qbittorrentapi` per 
 
 Il progetto è containerizzato tramite Docker. I servizi di Elasticsearch, Kafka, Spark (master e worker) e altri componenti sono eseguiti in container separati. Docker Compose viene utilizzato per orchestrare e gestire i servizi, garantendo isolamento, scalabilità e portabilità del progetto.
 
+## **Configurazione Sicura**
+
+Le credenziali applicative non sono più versionate nel codice.
+
+- Copia `.env.example` in `.env`.
+- Valorizza almeno `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TMDB_API_KEY`, `QBITTORRENT_USERNAME` e `QBITTORRENT_PASSWORD`.
+- Non committare `.env`: il file è ignorato da Git.
+- Per prevenire nuove esposizioni è presente una configurazione `pre-commit` con `detect-secrets`.
+
 ## **Flusso di Lavoro del Sistema**
 
 1. **Interazione dell'Utente:** L’utente invia comandi al Bot Telegram (ad es. `/search` o `/consigliami`).
