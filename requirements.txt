@@ -4,6 +4,6 @@ beautifulsoup4
 kafka-python-ng
 python-telegram-bot
 qbittorrent-api
-pyspark==3.5.2
+pyspark==3.5.8
 numpy
 python-dotenv
